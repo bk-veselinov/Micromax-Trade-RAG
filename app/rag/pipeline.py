@@ -16,7 +16,11 @@ from app.rag.prompts import (
 )
 from app.rag.retriever import Hit, Retriever
 
-PRICE = re.compile(r"\d[\d\s.,]*\s?(?:€|eur\b|евро|лв\.?|лева|bgn)", re.IGNORECASE)
+PRICE = re.compile(
+    r"\d[\d\s.,]*\s?(?:€|eur\b|евро|лв\.?|лева|bgn)"
+    r"|(?:€|\beur|\bbgn)\s?\d",
+    re.IGNORECASE,
+)
 CITATION = re.compile(r"\[(\d+)\]")
 
 def to_sources(hits: list[Hit]) -> list[dict]:
@@ -39,6 +43,9 @@ def answer(question: str, retriever: Retriever, source: str | None = None,
     if not hits:
         return {"answer": NOT_FOUND, "sources": []}
 
+    if any(PRICE.search(h.text) for h in hits):
+        return {"answer": PRICE_FALLBACK, "sources": []}
+
     response = client().models.generate_content(
         model=settings.llm_model,
         contents=user_prompt(question, format_context(hits)),
@@ -46,8 +53,8 @@ def answer(question: str, retriever: Retriever, source: str | None = None,
     )
 
     text = (response.text or "").strip() or NOT_FOUND
-    
-    if any(PRICE.search(h.text) for h in hits):
+
+    if (PRICE.search(text)):
         return {"answer": PRICE_FALLBACK, "sources": []}
    
     cited = {int(n) for n in CITATION.findall(text)}
